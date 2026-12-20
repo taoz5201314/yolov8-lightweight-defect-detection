@@ -12,14 +12,18 @@ class ConvBNReLU6(nn.Module):
         self.act = nn.ReLU6(inplace=True)
 
     def forward(self, x):
-        return self.act(self.bn(self.conv(x)))
+        x = self.conv(x)
+        x = self.bn(x)
+        return self.act(x)
 
 
 class StarBlock(nn.Module):
     def __init__(self, dim, mlp_ratio=4):
         super().__init__()
         hidden_dim = int(dim * mlp_ratio)
-        self.dw1 = nn.Conv2d(dim, dim, kernel_size=5, stride=1, padding=2, groups=dim, bias=False)
+        self.dw1 = nn.Conv2d(
+            dim, dim, kernel_size=5, stride=1, padding=2, groups=dim, bias=False
+        )
         self.bn1 = nn.BatchNorm2d(dim)
 
         self.f1 = nn.Conv2d(dim, hidden_dim, kernel_size=1, bias=False)
@@ -28,12 +32,17 @@ class StarBlock(nn.Module):
 
         self.g = nn.Conv2d(hidden_dim, dim, kernel_size=1, bias=False)
         self.bn2 = nn.BatchNorm2d(dim)
-        self.dw2 = nn.Conv2d(dim, dim, kernel_size=3, stride=1, padding=1, groups=dim, bias=False)
+        self.dw2 = nn.Conv2d(
+            dim, dim, kernel_size=3, stride=1, padding=1, groups=dim, bias=False
+        )
 
     def forward(self, x):
         shortcut = x
         x = self.bn1(self.dw1(x))
-        x = self.act(self.f1(x)) * self.f2(x)
+        # 两路都用同一份输入，只有第一路经过 ReLU6。
+        x1 = self.act(self.f1(x))
+        x2 = self.f2(x)
+        x = x1 * x2
         x = self.bn2(self.g(x))
         x = self.dw2(x)
         return shortcut + x
@@ -48,7 +57,9 @@ class StarNetBackbone(nn.Module):
         in_c = 8
         for out_c, depth in zip(dims, depths):
             down = ConvBNReLU6(in_c, out_c, k=3, s=2)
-            blocks = nn.Sequential(*[StarBlock(out_c) for _ in range(depth)])
+            blocks = nn.Sequential()
+            for _ in range(depth):
+                blocks.append(StarBlock(out_c))
             self.stages.append(nn.Sequential(down, blocks))
             in_c = out_c
 

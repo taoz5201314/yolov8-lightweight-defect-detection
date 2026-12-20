@@ -10,5 +10,6 @@ weights/
 *.engine
 *.cache
 NEU-DET*/
+/data.yaml
 dataset_preview/
 .env
